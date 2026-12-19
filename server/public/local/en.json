@@ -1,0 +1,24 @@
+{
+	"messages": {
+		"error": "Error",
+		"success": "Success",
+		"warning": "warning",
+		"connectionFalied": "Connection Falied",
+		"messagesSuccess": "Operation add successfully",
+		"faliedLoad": "Loading Data is falied",
+		"required": "required",
+		"saveLoad": "Save Loading",
+		"failedSave": "Failed Save",
+		"fieldRequired": "This Field is Required",
+		"confirmExit": "Are you sure from exit app",
+		"cancel": "Cancel",
+		"exit": "Exit",
+		"errors": {
+			"Accessdenied": "Access denied",
+			"signin": {
+				"authError": "Invalid credentials",
+				"fieldRequired": {}
+			}
+		}
+	}
+}

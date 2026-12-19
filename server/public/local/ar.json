@@ -1,0 +1,26 @@
+{
+	"messages": {
+		"error": "خطأ",
+		"warning": "تحذير",
+		"success": "نجاح",
+		"messagesSuccess": "تمت الإضافة بنجاح",
+		"connectionFalied": "فشل الاتصال",
+		"faliedLoad": "فشل تحميل البيانات",
+		"required": "مطلوب",
+		"saveLoad": "جاري الحفظ",
+		"failedSave": "فشل الحفظ",
+		"fieldRequired": "هذا الحقل مطلوب",		
+		"confirmExit": "هل أنت متأكد من مغادرة التطبيق",
+		"cancel": "إلغاء",
+		"exit": "خروج",
+		"errors": {
+			"Accessdenied": "تم رفض الوصول",
+			"signin": {
+				"authError": "بيانات الاعتماد غير صالحة",
+				"empty": "لا يمكن ترك حقل فارغ",
+				"fieldRequired": {
+				}
+			}
+		}
+	}
+}

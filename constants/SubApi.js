@@ -1,0 +1,9 @@
+export const Api_Auth = "api/auth";
+export const Api_User = "api/users";
+export const Api_Architecture = "api/architecture";
+export const Api_Clinic = "api/clinics";
+export const Api_Currency = "api/currencies";
+export const Api_Procedure = "api/procedures";
+export const Api_Patient = "api/patients";
+export const Api_Appointment = "api/appointments";
+export const Api_DoctorSchedule = "api/doctor-schedules";

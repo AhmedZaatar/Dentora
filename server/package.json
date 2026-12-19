@@ -1,0 +1,29 @@
+{
+	"name": "Dentora",
+	"version": "1.0.0",
+	"description": "Dentora Backend API with Express, Sequelize, PostgreSQL, and Socket.io",
+	"main": "source/main.js",
+	"type": "module",
+	"scripts": {
+		"start-dev": "nodemon --watch ./source --env-file=.env ./source/main.js",
+		"start": "node --env-file=.env ./source/main.js",
+		"build": "webpack --config ./webpack.config.js --env=production"
+	},
+	"dependencies": {
+		"bcryptjs": "^3.0.3",
+		"cors": "^2.8.5",
+		"express": "^4.19.2",
+		"helmet": "^9.0.0",
+		"jsonwebtoken": "^9.0.3",
+		"pg": "^8.23.1",
+		"pg-hstore": "^2.3.4",
+		"sequelize": "^6.37.3",
+		"socket.io": "^4.7.5",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"nodemon": "^3.1.0"
+	},
+	"author": "",
+	"license": "ISC"
+}
