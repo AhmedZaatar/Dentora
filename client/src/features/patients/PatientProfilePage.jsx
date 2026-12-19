@@ -1,32 +1,46 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+	AlertCircle,
 	AlertTriangle,
 	Archive,
 	ArchiveRestore,
 	ArrowRight,
 	Calendar,
+	CalendarDays,
 	ClipboardList,
 	Clock,
+	ExternalLink,
 	FileText,
 	Loader2,
 	Pencil,
 	Phone,
+	Plus,
 	RefreshCw,
 	ScanLine,
 	User,
 	Wallet,
 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { getAppointments } from "../../shared/api/appointmentsApi";
+import { getClinics } from "../../shared/api/clinicsApi";
 import { getPatientById, updatePatientStatus } from "../../shared/api/patientsApi";
+import { getActiveDoctors } from "../../shared/api/usersApi";
 import StatusBadge from "../../shared/components/StatusBadge";
 import { extractErrorMessage, useToast } from "../../shared/components/ToastProvider";
+import AppointmentFormModal from "../appointments/AppointmentFormModal";
+import {
+	formatArabicDateFull,
+	formatTimeHHMM,
+	getStatusMeta,
+} from "../appointments/appointmentUtils";
 import PatientFormModal from "./PatientFormModal";
 import { formatAgeLabel, getGenderLabel } from "./patientUtils";
 
 const TABS = [
 	{ key: "medical", label: "البيانات الطبية", icon: FileText, comingSoon: false },
+	{ key: "appointments", label: "المواعيد", icon: CalendarDays, comingSoon: false },
 	{ key: "odontogram", label: "المخطط السني التفاعلي", icon: ScanLine, comingSoon: true },
 	{ key: "sessions", label: "الجلسات", icon: ClipboardList, comingSoon: true },
 	{ key: "billing", label: "الحسابات والدفعات", icon: Wallet, comingSoon: true },
@@ -34,15 +48,19 @@ const TABS = [
 
 export default function PatientProfilePage() {
 	const { id } = useParams();
-	const { canApi } = useAuth();
+	const { system, canApi } = useAuth();
+	const isMultiClinic = Boolean(system?.is_multi_clinic);
 	const queryClient = useQueryClient();
 	const toast = useToast();
 
 	const canEdit = canApi("api/patients", "put");
 	const canArchive = canApi("api/patients", "patch");
+	const canViewAppointments = canApi("api/appointments", "get");
+	const canBookAppointment = canApi("api/appointments", "post");
 
 	const [activeTab, setActiveTab] = useState("medical");
 	const [isEditOpen, setIsEditOpen] = useState(false);
+	const [isBookModalOpen, setIsBookModalOpen] = useState(false);
 
 	const {
 		data: patient,
@@ -55,6 +73,41 @@ export default function PatientProfilePage() {
 		queryFn: () => getPatientById(id),
 		enabled: Boolean(id),
 	});
+
+	const {
+		data: patientAppointmentsData,
+		isLoading: isApptsLoading,
+		isError: isApptsError,
+		error: apptsError,
+		refetch: refetchAppts,
+	} = useQuery({
+		queryKey: ["appointments", "patient", id],
+		queryFn: () => getAppointments({ patient_id: id }),
+		enabled: Boolean(id) && canViewAppointments,
+	});
+
+	const patientAppointments = useMemo(() => {
+		return Array.isArray(patientAppointmentsData?.items)
+			? patientAppointmentsData.items
+			: [];
+	}, [patientAppointmentsData]);
+
+	const { data: doctorsData = [] } = useQuery({
+		queryKey: ["users", "active-doctors"],
+		queryFn: getActiveDoctors,
+		enabled: canBookAppointment && isBookModalOpen,
+		staleTime: 60_000,
+	});
+
+	const { data: clinicsData } = useQuery({
+		queryKey: ["clinics", "active"],
+		queryFn: () => getClinics({ is_active: "true" }),
+		enabled: canBookAppointment && isBookModalOpen && isMultiClinic,
+		staleTime: 60_000,
+	});
+
+	const activeDoctors = Array.isArray(doctorsData) ? doctorsData : [];
+	const activeClinics = Array.isArray(clinicsData?.items) ? clinicsData.items : [];
 
 	const refreshPatient = async () => {
 		await Promise.all([
@@ -249,6 +302,11 @@ export default function PatientProfilePage() {
 							>
 								<Icon className="h-4 w-4" />
 								<span>{tab.label}</span>
+								{tab.key === "appointments" && canViewAppointments && (
+									<span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700">
+										{patientAppointments.length}
+									</span>
+								)}
 								{tab.comingSoon && (
 									<span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
 										قريباً
@@ -326,6 +384,132 @@ export default function PatientProfilePage() {
 								</div>
 							</div>
 						</div>
+					) : activeTab === "appointments" ? (
+						<div className="space-y-4">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+								<div>
+									<h3 className="text-sm font-bold text-slate-900">
+										سجل مواعيد المريض ({patientAppointments.length})
+									</h3>
+									<p className="mt-0.5 text-xs text-slate-500">
+										المواعيد القادمة والسابقة مرتبة من الأحدث إلى الأقدم.
+									</p>
+								</div>
+
+								{canBookAppointment && patient.is_active ? (
+									<button
+										type="button"
+										onClick={() => setIsBookModalOpen(true)}
+										className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-teal-700"
+									>
+										<Plus className="h-4 w-4" />
+										<span>حجز موعد جديد للمريض</span>
+									</button>
+								) : canBookAppointment && !patient.is_active ? (
+									<span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
+										يجب إعادة تفعيل ملف المريض قبل حجز موعد جديد.
+									</span>
+								) : null}
+							</div>
+
+							{isApptsLoading ? (
+								<div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+									<Loader2 className="h-5 w-5 animate-spin text-teal-600" />
+									<span>جاري تحميل مواعيد المريض...</span>
+								</div>
+							) : isApptsError ? (
+								<div className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-8 text-center">
+									<p className="text-sm font-semibold text-rose-600">
+										{extractErrorMessage(apptsError, "تعذر جلب مواعيد المريض")}
+									</p>
+									<button
+										type="button"
+										onClick={() => refetchAppts()}
+										className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+									>
+										<RefreshCw className="h-3.5 w-3.5" />
+										<span>إعادة المحاولة</span>
+									</button>
+								</div>
+							) : patientAppointments.length === 0 ? (
+								<div className="rounded-2xl border border-dashed border-slate-200 py-12 text-center">
+									<CalendarDays className="mx-auto mb-2.5 h-9 w-9 text-slate-300" />
+									<p className="text-sm font-semibold text-slate-700">
+										لا توجد مواعيد مسجلة لهذا المريض بعد
+									</p>
+								</div>
+							) : (
+								<div className="overflow-x-auto rounded-xl border border-slate-200">
+									<table className="w-full min-w-[680px] text-right text-xs">
+										<thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
+											<tr>
+												<th className="px-4 py-3">التاريخ</th>
+												<th className="px-4 py-3">الوقت</th>
+												<th className="px-4 py-3">الطبيب</th>
+												{isMultiClinic && <th className="px-4 py-3">العيادة</th>}
+												<th className="px-4 py-3">السبب</th>
+												<th className="px-4 py-3">الحالة</th>
+												<th className="px-4 py-3 text-left">إجراء</th>
+											</tr>
+										</thead>
+										<tbody className="divide-y divide-slate-100 bg-white">
+											{patientAppointments.map((appt) => {
+												const meta = getStatusMeta(appt.status);
+												const hasConflict = Boolean(appt.schedule_conflict_warning);
+												return (
+													<tr key={appt.id} className="hover:bg-slate-50/70">
+														<td className="px-4 py-3 font-semibold text-slate-900">
+															{formatArabicDateFull(appt.appointment_date)}
+														</td>
+														<td className="px-4 py-3 font-mono font-semibold text-slate-700">
+															<span dir="ltr">
+																{formatTimeHHMM(appt.start_time)}–{formatTimeHHMM(appt.end_time)}
+															</span>
+														</td>
+														<td className="px-4 py-3 font-medium text-slate-800">
+															د. {appt.doctor?.full_name || `#${appt.doctor_id}`}
+														</td>
+														{isMultiClinic && (
+															<td className="px-4 py-3 text-slate-600">
+																{appt.clinic?.name || "—"}
+															</td>
+														)}
+														<td className="px-4 py-3 text-slate-600">
+															{appt.reason || "—"}
+														</td>
+														<td className="px-4 py-3">
+															<div className="flex flex-wrap items-center gap-1.5">
+																<span
+																	className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+																>
+																	<span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+																	<span>{meta.label}</span>
+																</span>
+																{hasConflict && (
+																	<span className="inline-flex items-center gap-0.5 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+																		<AlertCircle className="h-3 w-3" />
+																		<span>تعارض اعتذار</span>
+																	</span>
+																)}
+															</div>
+														</td>
+														<td className="px-4 py-3 text-left">
+															<Link
+																to={`/appointments?date=${appt.appointment_date}&appointmentId=${appt.id}`}
+																className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100"
+															>
+																<ExternalLink className="h-3 w-3" />
+																<span>عرض بالجدول</span>
+															</Link>
+														</td>
+													</tr>
+												);
+											})}
+										</tbody>
+									</table>
+								</div>
+							)}
+						</div>
 					) : (
 						<div className="py-12 text-center">
 							<div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-700">
@@ -346,6 +530,17 @@ export default function PatientProfilePage() {
 					onClose={() => setIsEditOpen(false)}
 					patient={patient}
 					onSuccess={refreshPatient}
+				/>
+			)}
+
+			{canBookAppointment && patient.is_active && (
+				<AppointmentFormModal
+					isOpen={isBookModalOpen}
+					onClose={() => setIsBookModalOpen(false)}
+					lockedPatient={patient}
+					doctors={activeDoctors}
+					clinics={activeClinics}
+					onSuccess={() => refetchAppts()}
 				/>
 			)}
 		</div>

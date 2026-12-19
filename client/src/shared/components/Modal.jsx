@@ -1,31 +1,60 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { X } from "lucide-react";
 
 const SIZE_CLASSES = {
 	sm: "max-w-md",
 	md: "max-w-lg",
 	lg: "max-w-2xl",
+	xl: "max-w-4xl",
+	"2xl": "max-w-5xl",
 };
 
-export default function Modal({ isOpen, onClose, title, subtitle, size = "md", children, footer }) {
+const openModalStack = [];
+let savedBodyOverflow = "";
+
+export const hasOpenModal = () => openModalStack.length > 0;
+
+export default function Modal({
+	isOpen,
+	onClose,
+	title,
+	subtitle,
+	size = "md",
+	zIndexClass = "z-50",
+	children,
+	footer,
+}) {
+	const modalId = useId();
+
 	useEffect(() => {
 		if (!isOpen) return undefined;
 
+		if (openModalStack.length === 0) {
+			savedBodyOverflow = document.body.style.overflow;
+			document.body.style.overflow = "hidden";
+		}
+		openModalStack.push(modalId);
+
 		const handleKeyDown = (event) => {
-			if (event.key === "Escape") {
+			if (event.key === "Escape" && openModalStack[openModalStack.length - 1] === modalId) {
+				event.stopPropagation();
 				onClose?.();
 			}
 		};
 
-		const previousOverflow = document.body.style.overflow;
-		document.body.style.overflow = "hidden";
 		window.addEventListener("keydown", handleKeyDown);
 
 		return () => {
-			document.body.style.overflow = previousOverflow;
 			window.removeEventListener("keydown", handleKeyDown);
+			const idx = openModalStack.lastIndexOf(modalId);
+			if (idx !== -1) {
+				openModalStack.splice(idx, 1);
+			}
+			if (openModalStack.length === 0) {
+				document.body.style.overflow = savedBodyOverflow;
+			}
 		};
-	}, [isOpen, onClose]);
+	}, [isOpen, onClose, modalId]);
 
 	if (!isOpen) return null;
 
@@ -33,7 +62,7 @@ export default function Modal({ isOpen, onClose, title, subtitle, size = "md", c
 
 	return (
 		<div
-			className="fixed inset-0 z-50 flex items-center justify-center p-4"
+			className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4`}
 			role="dialog"
 			aria-modal="true"
 			aria-label={title || "نافذة منبثقة"}
@@ -41,7 +70,10 @@ export default function Modal({ isOpen, onClose, title, subtitle, size = "md", c
 			{/* خلفية التعتيم */}
 			<div
 				className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] transition-opacity"
-				onClick={() => onClose?.()}
+				onClick={(event) => {
+					event.stopPropagation();
+					onClose?.();
+				}}
 				aria-hidden="true"
 			/>
 

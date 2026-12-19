@@ -1,17 +1,105 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Building2, ChevronLeft, Layers, Phone, ShieldCheck, User } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	AlertCircle,
+	AlertTriangle,
+	Building2,
+	CalendarDays,
+	ChevronLeft,
+	FolderOpen,
+	Layers,
+	Loader2,
+	Phone,
+	ShieldCheck,
+	User,
+} from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
-import { getRoleLabel } from "../../shared/constants/roles";
+import {
+	getAppointments,
+	getAppointmentsSummary,
+	updateAppointmentStatus,
+} from "../../shared/api/appointmentsApi";
+import { Role_DOCTOR, getRoleLabel } from "../../shared/constants/roles";
 import IconMapper from "../../shared/components/IconMapper";
+import { extractErrorMessage, useToast } from "../../shared/components/ToastProvider";
+import {
+	STATUS_ACTION_TONE_CLASSES,
+	STATUS_CANCELLED,
+	STATUS_IN_PROGRESS,
+	STATUS_WAITING,
+	formatArabicDateFull,
+	formatTimeHHMM,
+	getPrimaryStatusAction,
+	getStatusMeta,
+	getTodayLocal,
+	invalidateSchedulingQueries,
+} from "../appointments/appointmentUtils";
 
 export default function DashboardPage() {
-	const { user, system, navigation } = useAuth();
+	const { user, system, navigation, canApi } = useAuth();
+	const queryClient = useQueryClient();
+	const toast = useToast();
 
 	const roleLabel = getRoleLabel(user?.role);
+	const isDoctor = user?.role === Role_DOCTOR;
 	const isMultiClinic = Boolean(system?.is_multi_clinic);
 	const activeClinicsCount = Number(system?.active_clinics_count || 0);
 	const clinicName = user?.defaultClinic?.name || "غير محددة";
 	const quickLinks = navigation.filter((item) => item.path !== "/dashboard");
+	const canViewAppointments = canApi("api/appointments", "get");
+	const canUpdateStatus = canApi("api/appointments", "updateStatus");
+
+	const today = getTodayLocal();
+	const [listMode, setListMode] = useState("queue"); // "queue" | "all"
+	const [busyAppointmentId, setBusyAppointmentId] = useState(null);
+
+	const { data: summaryData, isLoading: isSummaryLoading } = useQuery({
+		queryKey: ["appointments-summary", { date: today }],
+		queryFn: () => getAppointmentsSummary({ date: today }),
+		enabled: canViewAppointments,
+	});
+
+	const { data: appointmentsData, isLoading: isAppointmentsLoading } = useQuery({
+		queryKey: ["appointments", { date: today }],
+		queryFn: () => getAppointments({ date: today }),
+		enabled: canViewAppointments,
+	});
+
+	const todayAppointments = useMemo(() => {
+		const items = Array.isArray(appointmentsData?.items) ? appointmentsData.items : [];
+		return items.filter((a) => a.status !== STATUS_CANCELLED);
+	}, [appointmentsData]);
+
+	const queueAppointments = useMemo(() => {
+		return todayAppointments.filter(
+			(a) => a.status === STATUS_WAITING || a.status === STATUS_IN_PROGRESS,
+		);
+	}, [todayAppointments]);
+
+	const shownAppointments = listMode === "queue" ? queueAppointments : todayAppointments;
+
+	const statusMutation = useMutation({
+		mutationFn: ({ id, status }) => updateAppointmentStatus(id, status),
+		onMutate: ({ id }) => setBusyAppointmentId(id),
+		onSuccess: async (_, variables) => {
+			const label = getStatusMeta(variables.status).label;
+			toast.success(`تم تحديث حالة الموعد إلى «${label}»`);
+			await invalidateSchedulingQueries(queryClient);
+		},
+		onError: (err) => {
+			toast.error(extractErrorMessage(err, "تعذر تحديث حالة الموعد"));
+		},
+		onSettled: () => setBusyAppointmentId(null),
+	});
+
+	const summaryCards = [
+		{ label: "إجمالي اليوم", value: summaryData?.total ?? 0, valueClass: "text-slate-900", ring: "bg-slate-100" },
+		{ label: "محجوز", value: summaryData?.scheduled ?? 0, valueClass: "text-sky-700", ring: "bg-sky-500" },
+		{ label: "في الانتظار", value: summaryData?.waiting ?? 0, valueClass: "text-amber-700", ring: "bg-amber-500" },
+		{ label: "قيد المعالجة", value: summaryData?.in_progress ?? 0, valueClass: "text-teal-700", ring: "bg-teal-600" },
+		{ label: "مكتمل", value: summaryData?.completed ?? 0, valueClass: "text-emerald-700", ring: "bg-emerald-500" },
+	];
 
 	return (
 		<div className="space-y-6">
@@ -47,6 +135,227 @@ export default function DashboardPage() {
 					</div>
 				</div>
 			</section>
+
+			{/* ملخص مواعيد اليوم + قائمة الانتظار الحية */}
+			{canViewAppointments && (
+				<section className="space-y-4">
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<div>
+							<h3 className="text-base font-bold text-slate-900">ملخص مواعيد اليوم</h3>
+							<p className="text-xs text-slate-500">{formatArabicDateFull(today)}</p>
+						</div>
+						<Link
+							to="/appointments"
+							className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-teal-700"
+						>
+							<CalendarDays className="h-4 w-4" />
+							<span>فتح شاشة المواعيد</span>
+						</Link>
+					</div>
+
+					<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+						{summaryCards.map((card) => (
+							<div
+								key={card.label}
+								className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+							>
+								<div className="flex items-center justify-between gap-2">
+									<span className="text-xs font-semibold text-slate-500">{card.label}</span>
+									<span className={`h-2.5 w-2.5 rounded-full ${card.ring}`} />
+								</div>
+								<p className={`mt-2 text-2xl font-bold tabular-nums ${card.valueClass}`}>
+									{isSummaryLoading ? "—" : card.value}
+								</p>
+							</div>
+						))}
+					</div>
+
+					{/* لوحة مواعيد اليوم وقائمة الانتظار */}
+					<div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+						<div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+							<h4 className="text-sm font-bold text-slate-900">
+								مواعيد اليوم وقائمة الانتظار
+							</h4>
+							<div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+								<button
+									type="button"
+									onClick={() => setListMode("queue")}
+									className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+										listMode === "queue"
+											? "bg-teal-600 text-white"
+											: "text-slate-600 hover:text-slate-900"
+									}`}
+								>
+									<span>قائمة الانتظار والحالية</span>
+									<span
+										className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+											listMode === "queue"
+												? "bg-white/25 text-white"
+												: "bg-slate-100 text-slate-700"
+										}`}
+									>
+										{queueAppointments.length}
+									</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => setListMode("all")}
+									className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+										listMode === "all"
+											? "bg-teal-600 text-white"
+											: "text-slate-600 hover:text-slate-900"
+									}`}
+								>
+									<span>جميع مواعيد اليوم</span>
+									<span
+										className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+											listMode === "all"
+												? "bg-white/25 text-white"
+												: "bg-slate-100 text-slate-700"
+										}`}
+									>
+										{todayAppointments.length}
+									</span>
+								</button>
+							</div>
+						</div>
+
+						{isAppointmentsLoading ? (
+							<div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+								<Loader2 className="h-5 w-5 animate-spin text-teal-600" />
+								<span>جاري تحميل مواعيد اليوم...</span>
+							</div>
+						) : shownAppointments.length === 0 ? (
+							<div className="px-6 py-10 text-center">
+								<CalendarDays className="mx-auto mb-2 h-8 w-8 text-slate-300" />
+								<p className="text-sm font-semibold text-slate-600">
+									{listMode === "queue"
+										? "لا يوجد مرضى في الانتظار أو قيد المعالجة حالياً"
+										: "لا توجد مواعيد مسجلة لهذا اليوم"}
+								</p>
+								{listMode === "queue" && todayAppointments.length > 0 && (
+									<button
+										type="button"
+										onClick={() => setListMode("all")}
+										className="mt-2 text-xs font-bold text-teal-700 hover:underline"
+									>
+										عرض جميع مواعيد اليوم ({todayAppointments.length})
+									</button>
+								)}
+							</div>
+						) : (
+							<ul className="divide-y divide-slate-100">
+								{shownAppointments.slice(0, 12).map((appt) => {
+									const meta = getStatusMeta(appt.status);
+									const primaryAction = getPrimaryStatusAction(
+										appt,
+										user?.role,
+										canUpdateStatus,
+									);
+									const isBusy = busyAppointmentId === appt.id;
+									const hasMedical = Boolean(appt.patient?.medical_notes?.trim());
+									const hasConflict = Boolean(appt.schedule_conflict_warning);
+
+									return (
+										<li
+											key={appt.id}
+											className="flex flex-col gap-3 px-5 py-3.5 transition hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+										>
+											<div className="flex min-w-0 items-center gap-3.5">
+												<span
+													dir="ltr"
+													className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1.5 font-mono text-xs font-bold text-slate-800"
+												>
+													{formatTimeHHMM(appt.start_time)}–{formatTimeHHMM(appt.end_time)}
+												</span>
+
+												<div className="min-w-0">
+													<div className="flex flex-wrap items-center gap-1.5">
+														<Link
+															to={`/patients/${appt.patient_id}`}
+															className="truncate text-sm font-bold text-slate-900 hover:text-teal-700"
+														>
+															{appt.patient?.full_name || "مريض"}
+														</Link>
+														{hasMedical && (
+															<span
+																title={appt.patient.medical_notes}
+																className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+															>
+																<AlertTriangle className="h-3 w-3" />
+																<span>طبي</span>
+															</span>
+														)}
+														<span
+															className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+														>
+															<span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+															<span>{meta.label}</span>
+														</span>
+														{hasConflict && (
+															<span className="inline-flex items-center gap-0.5 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+																<AlertCircle className="h-3 w-3" />
+																<span>تعارض اعتذار</span>
+															</span>
+														)}
+													</div>
+													<div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+														{!isDoctor && appt.doctor?.full_name && (
+															<span>د. {appt.doctor.full_name}</span>
+														)}
+														{isMultiClinic && appt.clinic?.name && (
+															<span>{appt.clinic.name}</span>
+														)}
+														{appt.reason && <span className="truncate">{appt.reason}</span>}
+													</div>
+												</div>
+											</div>
+
+											<div className="flex shrink-0 items-center gap-2">
+												{primaryAction && (
+													<button
+														type="button"
+														disabled={isBusy}
+														onClick={() =>
+															statusMutation.mutate({
+																id: appt.id,
+																status: primaryAction.status,
+															})
+														}
+														className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+															STATUS_ACTION_TONE_CLASSES[primaryAction.tone] ||
+															STATUS_ACTION_TONE_CLASSES.teal
+														}`}
+													>
+														{isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+														<span>{primaryAction.label}</span>
+													</button>
+												)}
+
+												<Link
+													to={`/patients/${appt.patient_id}`}
+													className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+												>
+													<FolderOpen className="h-3.5 w-3.5" />
+													<span>الملف</span>
+												</Link>
+
+												<Link
+													to={`/appointments?date=${appt.appointment_date}&appointmentId=${appt.id}`}
+													title="عرض في جدول المواعيد"
+													className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+												>
+													<CalendarDays className="h-3.5 w-3.5" />
+												</Link>
+											</div>
+										</li>
+									);
+								})}
+							</ul>
+						)}
+					</div>
+				</section>
+			)}
 
 			{/* بطاقات المعلومات الأساسية */}
 			<section className="grid grid-cols-1 gap-4 md:grid-cols-3">

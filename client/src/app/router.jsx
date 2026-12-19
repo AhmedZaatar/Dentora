@@ -22,6 +22,7 @@ import ProceduresPage from "../features/procedures/ProceduresPage";
 import PatientsPage from "../features/patients/PatientsPage";
 import PatientProfilePage from "../features/patients/PatientProfilePage";
 import ProfilePage from "../features/profile/ProfilePage";
+import AppointmentsPage from "../features/appointments/AppointmentsPage";
 
 export default function AppRouter() {
 	return (
@@ -49,7 +50,7 @@ export default function AppRouter() {
 					path="appointments"
 					element={
 						<ProtectedRoute viewKey={View_Appointments}>
-							<ComingSoonPage title="المواعيد" icon="CalendarDays" />
+							<AppointmentsPage />
 						</ProtectedRoute>
 					}
 				/>

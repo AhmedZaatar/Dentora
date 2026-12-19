@@ -4,6 +4,12 @@ export const getUsers = (params = {}) => {
 	return axiosClient.get("/users", { params });
 };
 
+export const getActiveDoctors = () => {
+	return axiosClient.get("/users", {
+		params: { role: "DOCTOR", is_active: "true" },
+	});
+};
+
 export const createUser = (data) => {
 	return axiosClient.post("/users", data);
 };
