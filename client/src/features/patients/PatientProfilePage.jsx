@@ -25,6 +25,7 @@ import {
 import { useAuth } from "../../app/AuthContext";
 import { getAppointments } from "../../shared/api/appointmentsApi";
 import { getClinics } from "../../shared/api/clinicsApi";
+import { getPatientOdontogram } from "../../shared/api/odontogramApi";
 import { getPatientById, updatePatientStatus } from "../../shared/api/patientsApi";
 import { getActiveDoctors } from "../../shared/api/usersApi";
 import StatusBadge from "../../shared/components/StatusBadge";
@@ -35,13 +36,14 @@ import {
 	formatTimeHHMM,
 	getStatusMeta,
 } from "../appointments/appointmentUtils";
+import OdontogramTab from "../odontogram/OdontogramTab";
 import PatientFormModal from "./PatientFormModal";
 import { formatAgeLabel, getGenderLabel } from "./patientUtils";
 
 const TABS = [
 	{ key: "medical", label: "البيانات الطبية", icon: FileText, comingSoon: false },
 	{ key: "appointments", label: "المواعيد", icon: CalendarDays, comingSoon: false },
-	{ key: "odontogram", label: "المخطط السني التفاعلي", icon: ScanLine, comingSoon: true },
+	{ key: "odontogram", label: "المخطط السني التفاعلي", icon: ScanLine, comingSoon: false },
 	{ key: "sessions", label: "الجلسات", icon: ClipboardList, comingSoon: true },
 	{ key: "billing", label: "الحسابات والدفعات", icon: Wallet, comingSoon: true },
 ];
@@ -57,6 +59,7 @@ export default function PatientProfilePage() {
 	const canArchive = canApi("api/patients", "patch");
 	const canViewAppointments = canApi("api/appointments", "get");
 	const canBookAppointment = canApi("api/appointments", "post");
+	const canViewOdontogram = canApi("api/odontogram", "getPatient");
 
 	const [activeTab, setActiveTab] = useState("medical");
 	const [isEditOpen, setIsEditOpen] = useState(false);
@@ -85,6 +88,17 @@ export default function PatientProfilePage() {
 		queryFn: () => getAppointments({ patient_id: id }),
 		enabled: Boolean(id) && canViewAppointments,
 	});
+
+	// Shared React Query cache with OdontogramTab (zero duplicate requests)
+	const { data: odontogramPreviewData } = useQuery({
+		queryKey: ["odontogram", "patient", Number(id), { include_cancelled: false }],
+		queryFn: () => getPatientOdontogram(id, { include_cancelled: "false" }),
+		enabled: Boolean(id) && canViewOdontogram,
+	});
+
+	const plannedItemsCount = Number(
+		odontogramPreviewData?.treatment_plan_summary?.planned_count || 0,
+	);
 
 	const patientAppointments = useMemo(() => {
 		return Array.isArray(patientAppointmentsData?.items)
@@ -252,7 +266,17 @@ export default function PatientProfilePage() {
 										<Loader2 className="h-4 w-4 animate-spin" />
 									) : patient.is_active ? (
 										<Archive className="h-4 w-4" />
-									) : (
+									) : activeTab === "odontogram" ? (
+						canViewOdontogram ? (
+							<OdontogramTab patient={patient} />
+						) : (
+							<div className="py-12 text-center">
+								<p className="text-sm font-semibold text-rose-600">
+									لا تملك صلاحية عرض المخطط السني لهذا المريض.
+								</p>
+							</div>
+						)
+					) : (
 										<ArchiveRestore className="h-4 w-4" />
 									)}
 									<span>{patient.is_active ? "أرشفة الملف" : "إعادة تفعيل الملف"}</span>
@@ -305,6 +329,11 @@ export default function PatientProfilePage() {
 								{tab.key === "appointments" && canViewAppointments && (
 									<span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700">
 										{patientAppointments.length}
+									</span>
+								)}
+								{tab.key === "odontogram" && canViewOdontogram && plannedItemsCount > 0 && (
+									<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+										{plannedItemsCount}
 									</span>
 								)}
 								{tab.comingSoon && (
@@ -378,7 +407,17 @@ export default function PatientProfilePage() {
 								>
 									{hasMedicalNotes ? (
 										<p className="whitespace-pre-wrap">{patient.medical_notes}</p>
-									) : (
+									) : activeTab === "odontogram" ? (
+						canViewOdontogram ? (
+							<OdontogramTab patient={patient} />
+						) : (
+							<div className="py-12 text-center">
+								<p className="text-sm font-semibold text-rose-600">
+									لا تملك صلاحية عرض المخطط السني لهذا المريض.
+								</p>
+							</div>
+						)
+					) : (
 										<p>لا توجد ملاحظات طبية أو حساسيات مسجلة لهذا المريض حالياً.</p>
 									)}
 								</div>
@@ -438,7 +477,17 @@ export default function PatientProfilePage() {
 										لا توجد مواعيد مسجلة لهذا المريض بعد
 									</p>
 								</div>
-							) : (
+							) : activeTab === "odontogram" ? (
+						canViewOdontogram ? (
+							<OdontogramTab patient={patient} />
+						) : (
+							<div className="py-12 text-center">
+								<p className="text-sm font-semibold text-rose-600">
+									لا تملك صلاحية عرض المخطط السني لهذا المريض.
+								</p>
+							</div>
+						)
+					) : (
 								<div className="overflow-x-auto rounded-xl border border-slate-200">
 									<table className="w-full min-w-[680px] text-right text-xs">
 										<thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
@@ -510,6 +559,16 @@ export default function PatientProfilePage() {
 								</div>
 							)}
 						</div>
+					) : activeTab === "odontogram" ? (
+						canViewOdontogram ? (
+							<OdontogramTab patient={patient} />
+						) : (
+							<div className="py-12 text-center">
+								<p className="text-sm font-semibold text-rose-600">
+									لا تملك صلاحية عرض المخطط السني لهذا المريض.
+								</p>
+							</div>
+						)
 					) : (
 						<div className="py-12 text-center">
 							<div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-700">

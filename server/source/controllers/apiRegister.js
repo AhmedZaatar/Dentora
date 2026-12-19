@@ -5,6 +5,9 @@ import * as Procedure from "./api.Procedure.js";
 import * as Patient from "./api.Patient.js";
 import * as Appointment from "./api.Appointment.js";
 import * as DoctorSchedule from "./api.DoctorSchedule.js";
+import * as Odontogram from "./api.Odontogram.js";
+import * as TreatmentSession from "./api.TreatmentSession.js";
+import * as Billing from "./api.Billing.js";
 import * as Auth from "./authentication/api.Auth.js";
 import * as Architecture from "./authentication/api.Architecture.js";
 import {
@@ -23,6 +26,9 @@ const controllers = [
 	Patient,
 	Appointment,
 	DoctorSchedule,
+	Odontogram,
+	TreatmentSession,
+	Billing,
 	Auth,
 	Architecture,
 ];

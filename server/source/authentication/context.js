@@ -18,6 +18,7 @@ import {
 	Api_Clinic,
 	Api_Currency,
 	Api_DoctorSchedule,
+	Api_Odontogram,
 	Api_Patient,
 	Api_Procedure,
 	Api_User,
@@ -81,6 +82,16 @@ export const adminRules = {
 		putException: true,
 		deleteException: true,
 	},
+	[Api_Odontogram]: {
+		meta: true,
+		getPatient: true,
+		getTooth: true,
+		createRecord: true,
+		bulkCreate: true,
+		updateRecord: true,
+		updateStatus: true,
+		deleteRecord: true,
+	},
 };
 
 export const receptionistRules = {
@@ -115,6 +126,11 @@ export const receptionistRules = {
 		putException: true,
 		deleteException: true,
 	},
+	[Api_Odontogram]: {
+		meta: true,
+		getPatient: true,
+		getTooth: true,
+	},
 };
 
 export const doctorRules = {
@@ -140,6 +156,16 @@ export const doctorRules = {
 		get: true,
 		availability: true,
 		getExceptions: true,
+	},
+	[Api_Odontogram]: {
+		meta: true,
+		getPatient: true,
+		getTooth: true,
+		createRecord: true,
+		bulkCreate: true,
+		updateRecord: true,
+		updateStatus: true,
+		deleteRecord: true,
 	},
 };
 

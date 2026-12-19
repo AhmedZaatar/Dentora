@@ -10,6 +10,12 @@ const dbModels = [
 	import("./mdl.Appointment.js"),
 	import("./mdl.DoctorSchedule.js"),
 	import("./mdl.DoctorScheduleException.js"),
+	import("./mdl.ToothRecord.js"),
+	import("./mdl.TreatmentSession.js"),
+	import("./mdl.SessionItem.js"),
+	import("./mdl.Invoice.js"),
+	import("./mdl.InvoiceItem.js"),
+	import("./mdl.Payment.js"),
 ];
 
 const migrateUsersEmailToUsername = async (sequelize) => {

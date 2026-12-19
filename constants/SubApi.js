@@ -7,3 +7,6 @@ export const Api_Procedure = "api/procedures";
 export const Api_Patient = "api/patients";
 export const Api_Appointment = "api/appointments";
 export const Api_DoctorSchedule = "api/doctor-schedules";
+export const Api_Odontogram = "api/odontogram";
+export const Api_TreatmentSession = "api/sessions";
+export const Api_Billing = "api/billing";
