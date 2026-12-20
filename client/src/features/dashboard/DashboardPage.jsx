@@ -7,12 +7,15 @@ import {
 	Building2,
 	CalendarDays,
 	ChevronLeft,
+	Coins,
 	FolderOpen,
 	Layers,
 	Loader2,
 	Phone,
 	ShieldCheck,
+	TrendingUp,
 	User,
+	Wallet,
 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import {
@@ -20,9 +23,11 @@ import {
 	getAppointmentsSummary,
 	updateAppointmentStatus,
 } from "../../shared/api/appointmentsApi";
+import { getCashbox } from "../../shared/api/billingApi";
 import { Role_DOCTOR, getRoleLabel } from "../../shared/constants/roles";
 import IconMapper from "../../shared/components/IconMapper";
 import { extractErrorMessage, useToast } from "../../shared/components/ToastProvider";
+import { formatOriginalAmount, formatUsd } from "../billing/billingUtils";
 import {
 	STATUS_ACTION_TONE_CLASSES,
 	STATUS_CANCELLED,
@@ -49,6 +54,7 @@ export default function DashboardPage() {
 	const quickLinks = navigation.filter((item) => item.path !== "/dashboard");
 	const canViewAppointments = canApi("api/appointments", "get");
 	const canUpdateStatus = canApi("api/appointments", "updateStatus");
+	const canViewCashbox = !isDoctor && canApi("api/billing", "getCashbox");
 
 	const today = getTodayLocal();
 	const [listMode, setListMode] = useState("queue"); // "queue" | "all"
@@ -65,6 +71,16 @@ export default function DashboardPage() {
 		queryFn: () => getAppointments({ date: today }),
 		enabled: canViewAppointments,
 	});
+
+	const { data: todayCashbox, isLoading: isCashboxLoading } = useQuery({
+		queryKey: ["cashbox", { date: today }],
+		queryFn: () => getCashbox({ date: today }),
+		enabled: canViewCashbox,
+	});
+
+	const cashboxByCurrency = Array.isArray(todayCashbox?.by_currency)
+		? todayCashbox.by_currency
+		: [];
 
 	const todayAppointments = useMemo(() => {
 		const items = Array.isArray(appointmentsData?.items) ? appointmentsData.items : [];
@@ -135,6 +151,138 @@ export default function DashboardPage() {
 					</div>
 				</div>
 			</section>
+
+			{/* ملخص الصندوق اليومي والذمم (للمدير والاستقبال فقط) */}
+			{canViewCashbox && (
+				<section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+					<div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-3.5">
+						<div className="flex items-center gap-2.5">
+							<div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+								<Wallet className="h-4.5 w-4.5" />
+							</div>
+							<div>
+								<h3 className="text-sm font-bold text-slate-900">
+									ملخص الصندوق اليومي والذمم
+								</h3>
+								<p className="text-[11px] text-slate-500">
+									حركة صندوق اليوم ({today}) وإجمالي الذمم المفتوحة في المركز
+								</p>
+							</div>
+						</div>
+
+						<Link
+							to="/billing"
+							className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-teal-700"
+						>
+							<Coins className="h-3.5 w-3.5" />
+							<span>فتح المحاسبة والصندوق</span>
+						</Link>
+					</div>
+
+					<div className="p-5">
+						{isCashboxLoading ? (
+							<div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+								<Loader2 className="h-4 w-4 animate-spin text-teal-600" />
+								<span>جاري تحميل ملخص الصندوق اليومي...</span>
+							</div>
+						) : (
+							<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+								{/* صافي مقبوضات اليوم بالدولار */}
+								<div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 lg:col-span-4">
+									<div className="flex items-center justify-between">
+										<span className="text-xs font-bold text-teal-900">
+											صافي مقبوضات اليوم (USD)
+										</span>
+										<TrendingUp className="h-4 w-4 text-teal-700" />
+									</div>
+									<p
+										className="mt-2 font-mono text-2xl font-extrabold text-slate-900"
+										dir="ltr"
+									>
+										{formatUsd(todayCashbox?.totals_usd?.net_usd ?? 0)}
+									</p>
+									<div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+										<span>
+											مقبوضات:{" "}
+											<strong className="font-mono text-emerald-700" dir="ltr">
+												{formatUsd(todayCashbox?.totals_usd?.payments_usd ?? 0)}
+											</strong>
+										</span>
+										{Number(todayCashbox?.totals_usd?.refunds_usd || 0) > 0 && (
+											<span>
+												استردادات:{" "}
+												<strong className="font-mono text-rose-700" dir="ltr">
+													{formatUsd(todayCashbox.totals_usd.refunds_usd)}
+												</strong>
+											</span>
+										)}
+										<span>
+											({todayCashbox?.totals_usd?.transactions_count ?? 0} حركة)
+										</span>
+									</div>
+								</div>
+
+								{/* شرائح المبالغ الفعلية لكل عملة */}
+								<div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 lg:col-span-5">
+									<p className="text-xs font-bold text-slate-800">
+										الصافي الفعلي في الدرج اليوم حسب العملة
+									</p>
+									{cashboxByCurrency.length === 0 ? (
+										<p className="mt-3 text-xs text-slate-500">
+											لا توجد مقبوضات مسجلة في الصندوق اليوم بعد.
+										</p>
+									) : (
+										<div className="mt-2.5 flex flex-wrap gap-2">
+											{cashboxByCurrency.map((cur) => (
+												<div
+													key={cur.currency_code}
+													className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs"
+												>
+													<span
+														className="rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-teal-800"
+														dir="ltr"
+													>
+														{cur.currency_code}
+													</span>
+													<span
+														className="font-mono text-xs font-extrabold text-slate-900"
+														dir="ltr"
+													>
+														{formatOriginalAmount(
+															cur.net_original,
+															cur.currency_code,
+															cur.symbol,
+														)}
+													</span>
+												</div>
+											))}
+										</div>
+									)}
+								</div>
+
+								{/* إجمالي الذمم المدينة المفتوحة */}
+								<div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 lg:col-span-3">
+									<div className="flex items-center justify-between">
+										<span className="text-xs font-bold text-amber-950">
+											إجمالي الذمم المفتوحة
+										</span>
+										<AlertCircle className="h-4 w-4 text-amber-700" />
+									</div>
+									<p
+										className="mt-2 font-mono text-2xl font-extrabold text-amber-800"
+										dir="ltr"
+									>
+										{formatUsd(todayCashbox?.outstanding_receivables_usd ?? 0)}
+									</p>
+									<p className="mt-1.5 text-[11px] font-semibold text-amber-900">
+										{todayCashbox?.open_invoices_count ?? 0} فاتورة غير مسددة بالكامل
+									</p>
+								</div>
+							</div>
+						)}
+					</div>
+				</section>
+			)}
 
 			{/* ملخص مواعيد اليوم + قائمة الانتظار الحية */}
 			{canViewAppointments && (
