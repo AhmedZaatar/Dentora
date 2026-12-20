@@ -14,7 +14,7 @@ import {
 } from "../shared/constants/viewKeys";
 import LoginPage from "../features/auth/LoginPage";
 import DashboardPage from "../features/dashboard/DashboardPage";
-import ComingSoonPage from "../features/placeholders/ComingSoonPage";
+import BillingPage from "../features/billing/BillingPage";
 import ClinicsPage from "../features/clinics/ClinicsPage";
 import UsersPage from "../features/users/UsersPage";
 import SettingsPage from "../features/settings/SettingsPage";
@@ -74,7 +74,7 @@ export default function AppRouter() {
 					path="billing"
 					element={
 						<ProtectedRoute viewKey={View_Billing}>
-							<ComingSoonPage title="المحاسبة والصندوق" icon="Wallet" />
+							<BillingPage />
 						</ProtectedRoute>
 					}
 				/>

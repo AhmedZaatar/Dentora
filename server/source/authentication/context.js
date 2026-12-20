@@ -15,12 +15,14 @@ import {
 	Api_Appointment,
 	Api_Architecture,
 	Api_Auth,
+	Api_Billing,
 	Api_Clinic,
 	Api_Currency,
 	Api_DoctorSchedule,
 	Api_Odontogram,
 	Api_Patient,
 	Api_Procedure,
+	Api_TreatmentSession,
 	Api_User,
 } from "../../../constants/SubApi.js";
 import {
@@ -92,6 +94,25 @@ export const adminRules = {
 		updateStatus: true,
 		deleteRecord: true,
 	},
+	[Api_TreatmentSession]: {
+		get: true,
+		getOne: true,
+		post: true,
+		put: true,
+		cancel: true,
+	},
+	[Api_Billing]: {
+		getInvoices: true,
+		getInvoice: true,
+		createInvoice: true,
+		voidInvoice: true,
+		getPayments: true,
+		createPayment: true,
+		createRefund: true,
+		voidPayment: true,
+		getPatientLedger: true,
+		getCashbox: true,
+	},
 };
 
 export const receptionistRules = {
@@ -131,6 +152,19 @@ export const receptionistRules = {
 		getPatient: true,
 		getTooth: true,
 	},
+	[Api_TreatmentSession]: {
+		get: true,
+		getOne: true,
+	},
+	[Api_Billing]: {
+		getInvoices: true,
+		getInvoice: true,
+		createInvoice: true,
+		getPayments: true,
+		createPayment: true,
+		getPatientLedger: true,
+		getCashbox: true,
+	},
 };
 
 export const doctorRules = {
@@ -166,6 +200,18 @@ export const doctorRules = {
 		updateRecord: true,
 		updateStatus: true,
 		deleteRecord: true,
+	},
+	[Api_TreatmentSession]: {
+		get: true,
+		getOne: true,
+		post: true,
+		put: true,
+		cancel: true,
+	},
+	[Api_Billing]: {
+		getInvoices: true,
+		getInvoice: true,
+		getPatientLedger: true,
 	},
 };
 
